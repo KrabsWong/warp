@@ -145,26 +145,16 @@ pub fn all_events() -> impl Iterator<Item = Box<dyn TelemetryEventDesc>> {
 // This is the recommended way of recording telemetry events.
 // You should almost always use this, unless the recording is time-sensitive and cannot be lost.
 // To send a telemetry event synchronously, use [`send_telemetry_sync_from_ctx`].
+//
+// LOCAL MODE: This macro has been modified to log events locally instead of sending to Rudderstack.
 #[macro_export]
 macro_rules! send_telemetry_from_ctx {
     ($event:expr, $ctx:expr) => {
-        #[allow(unused_imports)]
-        use warp_core::telemetry::TelemetryEvent as _;
-        let event = $event;
-        if event.enablement_state().is_enabled() {
-            let auth_state =
-                <$crate::telemetry::TelemetryContextModel as warpui::SingletonEntity>::handle($ctx)
-                    .as_ref($ctx);
-            let user_id = auth_state.user_id($ctx);
-            let anonymous_id = auth_state.anonymous_id($ctx);
-            warpui::record_telemetry_from_ctx!(
-                user_id,
-                anonymous_id,
-                event.name().into(),
-                event.payload(),
-                event.contains_ugc(),
-                $ctx
-            );
+        {
+            // Local mode: Only log to debug, do not send telemetry
+            let _ = $ctx; // Suppress unused warning
+            let event_name = $crate::telemetry::TelemetryEvent::name(&$event);
+            log::debug!("[Telemetry] Event recorded (local mode): {}", event_name);
         }
     };
 }
@@ -174,26 +164,16 @@ macro_rules! send_telemetry_from_ctx {
 /// a `AppContext` rather than a `ViewContext`/`ModelContext`.
 ///
 /// If possible, use [`send_telemetry_from_ctx`].
+///
+/// LOCAL MODE: This macro has been modified to log events locally instead of sending to Rudderstack.
 #[macro_export]
 macro_rules! send_telemetry_from_app_ctx {
     ($event:expr, $app_ctx:expr) => {
-        let event = $event;
-        if event.enablement_state().is_enabled() {
-            let auth_state =
-                <$crate::telemetry::TelemetryContextModel as warpui::SingletonEntity>::handle(
-                    $app_ctx,
-                )
-                .as_ref($app_ctx);
-            let user_id = auth_state.user_id($app_ctx.as_ref());
-            let anonymous_id = auth_state.anonymous_id($app_ctx.as_ref());
-            warpui::record_telemetry_on_executor!(
-                user_id,
-                anonymous_id,
-                event.name().into(),
-                event.payload(),
-                event.contains_ugc(),
-                $app_ctx.background_executor()
-            );
+        {
+            // Local mode: Only log to debug, do not send telemetry
+            let _ = $app_ctx; // Suppress unused warning
+            let event_name = $crate::telemetry::TelemetryEvent::name(&$event);
+            log::debug!("[Telemetry] Event recorded (local mode): {}", event_name);
         }
     };
 }
@@ -208,18 +188,15 @@ pub enum EnablementState {
     ChannelSpecific {
         channels: Vec<Channel>,
     },
+    /// Telemetry is disabled.
+    Disabled,
 }
 
 impl EnablementState {
     pub fn is_enabled(&self) -> bool {
-        match self {
-            EnablementState::Always => true,
-            EnablementState::Flag(flag) => flag.is_enabled(),
-            EnablementState::ChannelSpecific { channels } => {
-                let app_channel = ChannelState::channel();
-                channels.contains(&app_channel)
-            }
-        }
+        // LOCAL MODE: Telemetry is always disabled
+        // All telemetry events are logged locally but never sent to RudderStack
+        false
     }
 }
 
